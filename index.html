@@ -27,7 +27,7 @@
     .stat-bar-container { display:flex; align-items:center; gap:10px; }
     .stat-label { font-size:12px; color:#00ffff; min-width:60px; text-transform:uppercase; font-weight:bold; }
     .stat-bar { width:clamp(100px, 20vw, 200px); height:24px; background:rgba(0,0,0,0.8); border-radius:4px; border:2px solid #ff00ff; overflow:hidden; position:relative; }
-    .stat-bar-fill { height:100%; transition:width .3s ease; }
+    .stat-bar-fill { height:100%; transition:width 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
     .hp-bar { background:linear-gradient(90deg,#ff0055,#ff00ff); box-shadow:0 0 10px rgba(255,0,255,0.5); }
     .stat-bar-text { position:absolute; width:100%; text-align:center; line-height:24px; font-size:12px; font-weight:bold; color:white; text-shadow:1px 1px 2px rgba(0,0,0,0.8); }
     .stat-inline { display:flex; gap:15px; font-size:14px; }
@@ -63,9 +63,9 @@
     @keyframes treasureGlow { 0%,100%{box-shadow:0 0 30px rgba(255,255,0,.8);}50%{box-shadow:0 0 50px rgba(255,255,0,1);} }
 
     /* Combate y paneles */
-    #combatOverlay { display:none; position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(10,0,10,.95); z-index:50; padding:40px; border:4px solid #ff0055; }
-    #sidePanel { flex:1; display:flex; flex-direction:column; gap:20px; max-width:400px; overflow-y:auto; padding-right:10px; }
-    .panel { background:linear-gradient(135deg, rgba(20,0,30,.95), rgba(10,0,20,.95)); border-radius:4px; border:2px solid #00ffff; padding:15px; box-shadow:0 5px 25px rgba(0,255,255,.2); }
+    #combatOverlay { opacity:0; pointer-events:none; transition:opacity 0.5s ease; position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(10,0,10,.95); z-index:50; padding:40px; border:4px solid #ff0055; }
+    #sidePanel { flex:1; display:flex; flex-direction:column; gap:20px; max-width:400px; overflow-y:auto; padding-right:10px; scroll-behavior: smooth; }
+    .panel { background:linear-gradient(135deg, rgba(20,0,30,.95), rgba(10,0,20,.95)); border-radius:4px; border:2px solid #00ffff; padding:15px; box-shadow:0 5px 25px rgba(0,255,255,.2); transition: box-shadow 0.3s, border-color 0.3s; }
     .panel-header { font-size:18px; font-weight:bold; color:#ff00ff; margin-bottom:15px; padding-bottom:10px; border-bottom:2px solid #00ffff; display:flex; align-items:center; gap:10px; text-transform:uppercase; }
     
     /* Minimap */
@@ -79,8 +79,9 @@
     .quest-item { background:rgba(0,0,0,0.5); border:1px solid #00ffff; padding:10px; margin-bottom:8px; border-radius:4px; font-size:12px; }
     .quest-done { border-color:#00ff00; color:#00ff00; text-decoration:line-through; }
 
+    @keyframes popIn { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
     .inventory-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
-    .inventory-item { background:rgba(0,0,0,.6); border:1px solid #ff00ff; border-radius:4px; padding:10px; text-align:center; transition:all .3s; cursor:pointer; position:relative; }
+    .inventory-item { background:rgba(0,0,0,.6); border:1px solid #ff00ff; border-radius:4px; padding:10px; text-align:center; transition:all .3s; cursor:pointer; position:relative; animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
     .inventory-item:hover { background:rgba(255,0,255,0.2); border-color:#00ffff; }
     .item-icon { font-size:28px; margin-bottom:5px; }
     .item-name { font-size:12px; font-weight:bold; color:#00ffff; margin-bottom:5px; }
@@ -727,6 +728,7 @@ const game = {
       this.saveGameState();
     }
   },
+  openAvatarModal() {
     const grid = document.getElementById('avatarGrid');
     grid.innerHTML = '';
     this.avatars.forEach(a => {
@@ -1360,8 +1362,8 @@ const game = {
     }
   },
 
-  showCombat(){ document.getElementById('combatOverlay').style.display='block'; this.updateCombatUI(); },
-  hideCombat(){ document.getElementById('combatOverlay').style.display='none'; },
+  showCombat(){ document.getElementById('combatOverlay').style.opacity='1'; document.getElementById('combatOverlay').style.pointerEvents='auto'; this.updateCombatUI(); },
+  hideCombat(){ document.getElementById('combatOverlay').style.opacity='0'; document.getElementById('combatOverlay').style.pointerEvents='none'; },
   updateCombatUI(){ if(!this.combat.active||!this.combat.enemy) return; const e=this.combat.enemy; document.getElementById('enemySprite').textContent=e.sprite; document.getElementById('enemyName').textContent=e.name; document.getElementById('enemyCombatATK').textContent=e.attack; document.getElementById('enemyCombatDEF').textContent=e.defense; document.getElementById('enemyCombatHPText').textContent=`${e.hp}/${e.maxHp}`; document.getElementById('enemyCombatHP').style.width=((e.hp/e.maxHp)*100)+'%'; document.getElementById('playerSprite').textContent=this.player.avatar; document.getElementById('playerCombatATK').textContent=this.player.attack; document.getElementById('playerCombatDEF').textContent=this.player.defense; document.getElementById('playerCombatHPText').textContent=`${this.player.hp}/${this.player.maxHp}`; document.getElementById('playerCombatHP').style.width=((this.player.hp/this.player.maxHp)*100)+'%'; document.getElementById('combatPotionBtn').disabled=this.player.potions===0; },
   updateUI(){ 
     try{ 
@@ -1526,7 +1528,22 @@ const game = {
     } 
   },
 
-  random(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+  random(min,max){ return Math.floor(Math.random()*(max-min+1))+min; },
+
+  scrollToPanel(id) {
+    const panel = document.getElementById(id);
+    if (panel) {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const oldBorder = panel.style.borderColor;
+      const oldShadow = panel.style.boxShadow;
+      panel.style.borderColor = '#fff';
+      panel.style.boxShadow = '0 0 20px #fff';
+      setTimeout(() => {
+        panel.style.borderColor = oldBorder;
+        panel.style.boxShadow = oldShadow;
+      }, 500);
+    }
+  }
 };
 
 /* Inicialización */
@@ -1547,6 +1564,9 @@ window.addEventListener('keydown', (e) => {
     case 'ArrowDown': case 's': case 'S': game.moveDir(0, 1); break;
     case 'ArrowLeft': case 'a': case 'A': game.moveDir(-1, 0); break;
     case 'ArrowRight': case 'd': case 'D': game.moveDir(1, 0); break;
+    case 'i': case 'I': game.scrollToPanel('inventoryPanel'); break;
+    case 'q': case 'Q': game.scrollToPanel('questPanel'); break;
+    case 'c': case 'C': game.scrollToPanel('craftingPanel'); break;
   }
 });
 
