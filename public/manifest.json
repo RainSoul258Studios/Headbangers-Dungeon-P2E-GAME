@@ -1,0 +1,20 @@
+{
+  "name": "Crypto Riffs Dungeon",
+  "short_name": "CryptoRiffs",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a0b1c",
+  "theme_color": "#1a0b1c",
+  "icons": [
+    {
+      "src": "https://picsum.photos/seed/cryptoriffs/192/192",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://picsum.photos/seed/cryptoriffs/512/512",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
