@@ -871,10 +871,21 @@ const game = {
   async loadGameBalance() {
     try {
       if (!this.wallet.address) return;
-      this._setWalletStatus('Cargando datos desde backend...');
+      this._setWalletStatus('Cargando datos...');
       this.showStatus('Cargando...', 'load', true);
-      const res = await fetch(`${BACKEND_URL}/api/balance/${this.wallet.address}`);
-      const data = await res.json();
+      
+      let data = null;
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/balance/${this.wallet.address}`);
+        data = await res.json();
+      } catch (e) {
+        console.warn('Backend fetch failed, trying localStorage', e);
+        const localData = localStorage.getItem(`cryptoriffs_${this.wallet.address}`);
+        if (localData) {
+          data = JSON.parse(localData);
+        }
+      }
+
       if (data && data.success) { 
         this.player.usdt = parseFloat(data.balance); 
         
@@ -903,12 +914,12 @@ const game = {
         this.showStatus('Cargado', 'success', false);
       }
       else {
-        this._setWalletStatus('Backend no devolvió datos válidos', true);
-        this.showStatus('Error al cargar', 'error', false);
+        this._setWalletStatus('Nueva partida iniciada', true);
+        this.showStatus('Nueva partida', 'success', false);
       }
     } catch(e){ 
       console.error(e); 
-      this._setWalletStatus('No se pudo cargar datos del servidor', true); 
+      this._setWalletStatus('Error al cargar datos', true); 
       this.showStatus('Error al cargar', 'error', false);
     }
   },
@@ -1159,20 +1170,54 @@ const game = {
     } 
   },
   winCombat(){ 
-    const loot=parseFloat((this.combat.enemy.loot+this.random(0,1)).toFixed(2)); 
-    this.player.usdt+=loot; 
-    this.log(`${this.t('defeated')} ${this.combat.enemy.name}! +${loot} USDT`,'loot'); 
-    if(Math.random()<0.3){ 
+    const enemy = this.combat.enemy;
+    const floorMultiplier = 1 + (this.player.floor * 0.1);
+    const enemyTier = this.enemies.findIndex(e => e.name === enemy.name) + 1;
+    
+    const loot = parseFloat((enemy.loot * floorMultiplier + this.random(0, enemyTier)).toFixed(2)); 
+    this.player.usdt += loot; 
+    this.log(`${this.t('defeated')} ${enemy.name}! +${loot} USDT`,'loot'); 
+    
+    if(Math.random() < 0.2 + (enemyTier * 0.05)){ 
       this.player.potions++; 
       this.log(this.t('foundPotion'),'loot'); 
     } 
     
     // Random crafting material drop
-    if (Math.random() < 0.3) {
-      this.player.inventory['basic_part'] = (this.player.inventory['basic_part'] || 0) + 1;
-      this.log('¡Encontraste una Pieza Básica!', 'loot');
+    const partChance = 0.2 + (enemyTier * 0.05) + (this.player.floor * 0.01);
+    if (Math.random() < partChance) {
+      if (Math.random() < 0.05 * enemyTier) {
+        this.player.inventory['laser_core'] = (this.player.inventory['laser_core'] || 0) + 1;
+        this.log('¡Encontraste un Núcleo Láser!', 'loot');
+      } else if (Math.random() < 0.15 * enemyTier) {
+        this.player.inventory['advanced_part'] = (this.player.inventory['advanced_part'] || 0) + 1;
+        this.log('¡Encontraste una Pieza Avanzada!', 'loot');
+      } else {
+        this.player.inventory['basic_part'] = (this.player.inventory['basic_part'] || 0) + this.random(1, 2);
+        this.log('¡Encontraste Piezas Básicas!', 'loot');
+      }
       this.updateInventory();
       this.updateCrafting();
+    }
+
+    // Rare equipment drop
+    const equipChance = 0.02 + (enemyTier * 0.01) + (this.player.floor * 0.005);
+    if (Math.random() < equipChance) {
+      const eq = this.generateRandomEquipment();
+      this.log(`¡El enemigo soltó equipo raro: ${eq.name}!`, 'loot');
+      let equipIt = false;
+      if (!this.player.equipment[eq.type]) equipIt = true;
+      else {
+        const current = this.player.equipment[eq.type];
+        if ((eq.attack + eq.defense) > ((current.attack||0) + (current.defense||0))) equipIt = true;
+      }
+      if (equipIt) {
+        this.player.equipment[eq.type] = eq;
+        this.calculateStats();
+        this.log(`Equipaste ${eq.name} automáticamente.`, 'system');
+      } else {
+        this.log(`Descartaste ${eq.name} (tu equipo actual es mejor).`, 'system');
+      }
     }
     
     this.combat.active=false; 
@@ -1444,29 +1489,40 @@ const game = {
   async saveGameState(){ 
     if(!this.wallet.connected) return; 
     this.showStatus('Guardando...', 'save', true);
+    
+    const gameState = { 
+      floor:this.player.floor, 
+      hp:this.player.hp, 
+      attack:this.player.attack, 
+      defense:this.player.defense, 
+      potions:this.player.potions, 
+      equipment:this.player.equipment, 
+      avatar:this.player.avatar, 
+      quests:this.quests,
+      inventory:this.player.inventory,
+      settings:this.player.settings
+    };
+
     try{ 
+      // Save to localStorage as fallback
+      localStorage.setItem(`cryptoriffs_${this.wallet.address}`, JSON.stringify({
+        success: true,
+        balance: this.player.usdt,
+        gameState: gameState
+      }));
+
       await fetch(`${BACKEND_URL}/api/save-game`, { 
         method:'POST', 
         headers:{'Content-Type':'application/json'}, 
         body: JSON.stringify({ 
           address:this.wallet.address, 
-          gameState:{ 
-            floor:this.player.floor, 
-            hp:this.player.hp, 
-            attack:this.player.attack, 
-            defense:this.player.defense, 
-            potions:this.player.potions, 
-            equipment:this.player.equipment, 
-            avatar:this.player.avatar, 
-            quests:this.quests,
-            inventory:this.player.inventory,
-            settings:this.player.settings
-          } 
+          gameState: gameState
         }) 
       }); 
       this.showStatus('Guardado', 'success', false);
     }catch(e){
-      this.showStatus('Error al guardar', 'error', false);
+      console.error('Error saving to backend, saved locally', e); 
+      this.showStatus('Guardado Local', 'success', false);
     } 
   },
 
